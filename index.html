@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>오늘의 러닝 로그</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #101916; color: #eff9f2; font: 1rem system-ui, sans-serif; }
+    main { width: min(100% - 2rem, 44rem); margin: 3rem auto; }
+    h1 { font-size: clamp(2rem, 8vw, 3.5rem); margin: 0 0 .4rem; }
+    h2 { margin-top: 0; }
+    p, dt { color: #b6c9be; }
+    section { background: #1a2923; border: 1px solid #344940; padding: clamp(1rem, 4vw, 2rem); border-radius: 1.25rem; margin-top: 1.25rem; }
+    dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+    dt { font-size: .85rem; }
+    dd { margin: .4rem 0; font-size: clamp(1rem, 4.8vw, 2rem); font-weight: 750; font-variant-numeric: tabular-nums; }
+    button { padding: .9rem 1rem; border: 0; border-radius: .65rem; background: #b5ef79; color: #15220b; font: inherit; font-weight: 750; cursor: pointer; }
+    button:disabled { opacity: .45; cursor: default; }
+    #finish { background: #ffd5a3; }
+    #status { min-height: 2.7em; }
+    ul { list-style: none; margin: 0; padding: 0; }
+    li { padding: .8rem 0; border-top: 1px solid #344940; line-height: 1.65; }
+    li span { color: #b6c9be; display: block; }
+    fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+    label { display: block; margin: .6rem 0; }
+    input, select, textarea { display: block; width: 100%; margin-top: .25rem; padding: .65rem; border: 1px solid #63766a; border-radius: .45rem; background: #101916; color: inherit; font: inherit; }
+    .route-map { height: 18rem; margin: .65rem 0; border-radius: .6rem; color: #17221c; }
+    progress { width: 100%; accent-color: #b5ef79; }
+    summary { cursor: pointer; }
+    button { margin-bottom: .35rem; }
+    nav { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1.25rem; }
+    nav a { padding: .65rem .8rem; border-radius: .6rem; color: inherit; text-decoration: none; border: 1px solid #63766a; }
+    nav a[aria-current="page"] { background: #b5ef79; color: #15220b; border-color: #b5ef79; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>오늘의 러닝 로그</h1>
+    <nav id="appNav" aria-label="러닝 로그 메뉴" hidden>
+      <a href="#weather">날씨</a>
+      <a href="#run">러닝 측정</a>
+      <a href="#history">지난 러닝</a>
+      <a href="#account">내 계정</a>
+    </nav>
+    <section id="accountPage" aria-labelledby="account-title">
+      <h2 id="account-title">로그인</h2>
+      <p>이 브라우저에서 사용하는 계정이에요. 저장해 둔 기록은 계정별로 볼 수 있어요.</p>
+      <form id="accountForm">
+        <fieldset id="accountControls">
+          <div id="signedOut">
+            <label>아이디 <input id="username" autocomplete="username" required minlength="3" maxlength="24" pattern="[a-zA-Z0-9_]{3,24}" title="영문, 숫자, 밑줄 3~24자"></label>
+            <label>비밀번호 <input id="password" type="password" required maxlength="128" autocomplete="current-password" aria-describedby="passwordHint"></label>
+            <p id="passwordHint">새 비밀번호는 4~10자로 입력해 주세요.</p>
+            <button type="submit" value="login">로그인</button>
+            <button type="submit" value="signup">회원가입</button>
+          </div>
+          <div id="signedIn" hidden>
+            <p id="accountName"></p>
+            <button id="logout" type="button">로그아웃</button>
+            <button id="deleteAccount" type="button">회원탈퇴</button>
+          </div>
+        </fieldset>
+      </form>
+      <p id="accountStatus" role="status"></p>
+    </section>
+    <section id="weatherPage" aria-labelledby="local-weather-title" hidden>
+      <h2 id="local-weather-title">현재 위치 날씨</h2>
+      <p id="localWeather" role="status">위치를 허용하면 기온, 날씨, 습도, 풍속을 볼 수 있어요.</p>
+      <button id="refreshWeather">현재 위치 날씨 보기</button>
+      <h3>앞으로 두 시간대 예보</h3>
+      <ul id="forecast" aria-label="시간별 기온, 강수확률, 풍속"></ul>
+      <p id="forecastStatus" role="status">현재 위치 날씨를 조회하면 예보도 나타나요.</p>
+    </section>
+    <section id="runPage" aria-labelledby="session" hidden>
+      <h2 id="session">러닝 측정</h2>
+      <label for="goal">목표 거리 (km, 선택)</label>
+      <input id="goal" type="number" min="0.1" max="1000" step="0.1" inputmode="decimal" placeholder="예: 5">
+      <label for="paceGoal">목표 페이스 (분:초/km, 선택)</label>
+      <input id="paceGoal" maxlength="5" pattern="[0-9]{1,2}:[0-5][0-9]" title="분:초 형식으로 입력하세요. 예: 6:00" placeholder="예: 6:00">
+      <p id="paceAlert" role="status"></p>
+      <dl>
+        <div><dt>거리 · km</dt><dd id="distance">0.00</dd></div>
+        <div><dt>경과 시간</dt><dd id="duration">00:00</dd></div>
+        <div><dt>평균 페이스 · 분/km</dt><dd id="pace">—</dd></div>
+      </dl>
+      <button id="start">러닝 시작</button>
+      <button id="pause" disabled>일시정지</button>
+      <button id="finish" disabled>종료하고 저장</button>
+      <div id="goalStatus" hidden>
+        <p id="goalText"></p>
+        <progress id="goalProgress" aria-label="목표 거리 진행률" max="1" value="0"></progress>
+      </div>
+      <p id="status" role="status">휴대폰에서 위치를 허용하고 화면을 켜 둔 채 달려보세요.</p>
+      <p id="weather" hidden></p>
+    </section>
+    <section id="historyPage" aria-labelledby="history-title" hidden>
+      <h2 id="history-title">지난 러닝</h2>
+      <h3>이번 주 요약</h3>
+      <p id="weekly"></p>
+      <h3>개인 최고 기록</h3>
+      <p id="personalBest"></p>
+      <label for="weatherFilter">출발 날씨로 비교</label>
+      <select id="weatherFilter">
+        <option value="all">전체 날씨</option>
+        <option value="clear">맑음 · 구름</option>
+        <option value="rain">비 · 소나기 · 뇌우</option>
+        <option value="snow">눈</option>
+        <option value="fog">안개</option>
+        <option value="hot">더운 날 (25°C 이상)</option>
+        <option value="unknown">날씨 정보 없음</option>
+      </select>
+      <p id="weatherSummary" role="status"></p>
+      <p id="empty">저장한 러닝이 없어요.</p>
+      <ul id="records"></ul>
+    </section>
+  </main>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous" defer></script>
+  <script src="runner.js" defer></script>
+</body>
+</html>

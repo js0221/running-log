@@ -88,7 +88,7 @@ ui.accountForm.addEventListener('submit', async event => {
     ui.accountStatus.textContent = '새 비밀번호는 4~10자로 입력해 주세요.';
     return;
   }
-  if (!crypto.subtle) {
+  if (!window.isSecureContext || !globalThis.crypto?.subtle) {
     ui.accountStatus.textContent = '계정 기능을 사용하려면 HTTPS 또는 localhost에서 열어 주세요.';
     return;
   }

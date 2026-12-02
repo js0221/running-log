@@ -17,6 +17,7 @@ import time
 
 ROOT = Path(__file__).resolve().parent
 DB = Path(os.environ.get('RUNNING_DB', ROOT / 'running-log.sqlite3'))
+PUBLIC_ORIGIN = (os.environ.get('RUNNING_ORIGIN') or os.environ.get('RENDER_EXTERNAL_URL') or '').rstrip('/')
 SESSION_SECONDS = 8 * 60 * 60
 
 
@@ -76,7 +77,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def cookie(self, value='', age=0):
-        secure = '; Secure' if os.environ.get('RUNNING_ORIGIN', '').startswith('https://') else ''
+        secure = '; Secure' if PUBLIC_ORIGIN.startswith('https://') else ''
         return f'running_session={value}; Max-Age={age}; Path=/; HttpOnly; SameSite=Strict{secure}'
 
     def session(self, db):
@@ -91,7 +92,7 @@ class Handler(BaseHTTPRequestHandler):
         return user, digest
 
     def read_body(self):
-        origin = os.environ.get('RUNNING_ORIGIN') or f'http://{self.headers.get("Host")}'
+        origin = PUBLIC_ORIGIN or f'http://{self.headers.get("Host")}'
         if self.headers.get('Origin') != origin or self.headers.get_content_type() != 'application/json':
             raise RequestError(403, '허용되지 않은 요청이에요.')
         try:
@@ -266,9 +267,9 @@ if __name__ == '__main__':
             except sqlite3.IntegrityError:
                 parser.error('관리자 계정 또는 같은 ID가 이미 존재합니다.')
     else:
-        host = os.environ.get('RUNNING_BIND', '127.0.0.1')
+        host = os.environ.get('RUNNING_BIND') or ('0.0.0.0' if os.environ.get('RENDER') == 'true' else '127.0.0.1')
         with ThreadingHTTPServer((host, args.port), Handler) as httpd:
-            origin = os.environ.get('RUNNING_ORIGIN', f'http://127.0.0.1:{args.port}')
+            origin = PUBLIC_ORIGIN or f'http://127.0.0.1:{args.port}'
             print(f'러닝 앱 {origin} · 관리자 {origin}/admin', flush=True)
             try:
                 httpd.serve_forever()

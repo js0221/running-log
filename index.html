@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://unpkg.com/leaflet@1.9.4/dist/leaflet.js; style-src 'unsafe-inline' https://unpkg.com/leaflet@1.9.4/dist/leaflet.css; img-src 'self' data: https://tile.openstreetmap.org https://unpkg.com/leaflet@1.9.4/dist/images/; connect-src https://api.open-meteo.com; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://unpkg.com/leaflet@1.9.4/dist/leaflet.js; style-src 'unsafe-inline' https://unpkg.com/leaflet@1.9.4/dist/leaflet.css; img-src 'self' data: https://tile.openstreetmap.org https://unpkg.com/leaflet@1.9.4/dist/images/; connect-src 'self' https://api.open-meteo.com https://api.bigdatacloud.net/data/reverse-geocode-client https://routing.openstreetmap.de/routed-foot/; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="strict-origin">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>오늘의 러닝 로그</title>
@@ -31,6 +31,9 @@
     .route-map { height: 18rem; margin: .65rem 0; border-radius: .6rem; color: #17221c; }
     progress { width: 100%; accent-color: #b5ef79; }
     summary { cursor: pointer; }
+    .shape-preview { display: block; width: min(100%, 20rem); height: auto; background: #101916; border: 1px solid #344940; border-radius: .65rem; margin: .75rem 0; }
+    .shape-comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+    .shape-comparison figure { margin: .75rem 0; }
     button { margin-bottom: .35rem; }
     nav { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1.25rem; }
     nav a { padding: .65rem .8rem; border-radius: .6rem; color: inherit; text-decoration: none; border: 1px solid #63766a; }
@@ -45,11 +48,17 @@
       <a href="#weather">날씨</a>
       <a href="#run">러닝 측정</a>
       <a href="#history">지난 러닝</a>
+      <a href="#recommend">추천</a>
+      <a href="#account">내 계정</a>
+    </nav>
+    <nav id="adminNav" aria-label="관리자 메뉴" hidden>
+      <a href="#members">회원 관리</a>
+      <a href="#weather">날씨</a>
       <a href="#account">내 계정</a>
     </nav>
     <section id="accountPage" aria-labelledby="account-title">
       <h2 id="account-title">로그인</h2>
-      <p>이 브라우저에서 사용하는 계정이에요. 저장해 둔 기록은 계정별로 볼 수 있어요.</p>
+      <p id="accountDescription">이 브라우저에서 사용하는 계정이에요. 저장해 둔 기록은 계정별로 볼 수 있어요.</p>
       <form id="accountForm">
         <fieldset id="accountControls">
           <div id="signedOut">
@@ -57,11 +66,11 @@
             <label>비밀번호 <input id="password" type="password" required maxlength="128" autocomplete="current-password" aria-describedby="passwordHint"></label>
             <p id="passwordHint">새 비밀번호는 4~10자예요. 이 앱에서만 쓰는 비밀번호를 사용해 주세요.</p>
             <button type="submit" value="login">로그인</button>
-            <button type="submit" value="signup">회원가입</button>
+            <button id="signup" type="submit" value="signup">회원가입</button>
           </div>
           <div id="signedIn" hidden>
             <p id="accountName"></p>
-            <p>러닝 경로는 이 브라우저에 저장돼요. 날씨 조회에는 대략적인 위치가, 경로 지도에는 해당 지역의 지도 타일 요청이 외부 서비스로 전송돼요.</p>
+            <p id="privacyNote">러닝 경로는 이 브라우저에 저장돼요. 날씨 조회에는 대략적인 위치가, 경로 지도에는 해당 지역의 지도 타일 요청이 외부 서비스로 전송돼요.</p>
             <button id="logout" type="button">로그아웃</button>
             <button id="deleteAccount" type="button">회원탈퇴</button>
           </div>
@@ -69,16 +78,26 @@
       </form>
       <p id="accountStatus" role="status"></p>
     </section>
+    <section id="adminPanel" aria-labelledby="admin-heading" hidden>
+      <h2 id="admin-heading">회원 관리</h2>
+      <button id="reloadMembers" type="button">목록 새로고침</button>
+      <p id="memberStatus" role="status"></p>
+      <ul id="members"></ul>
+    </section>
     <section id="weatherPage" aria-labelledby="local-weather-title" hidden>
       <h2 id="local-weather-title">현재 위치 날씨</h2>
+      <p id="weatherLocation" role="status" hidden></p>
       <p id="localWeather" role="status">위치를 허용하면 기온, 날씨, 습도, 풍속을 볼 수 있어요.</p>
       <button id="refreshWeather">현재 위치 날씨 보기</button>
+      <p>날씨와 지역명을 조회할 때 현재 좌표가 Open-Meteo와 BigDataCloud로 전송돼요.</p>
       <h3>앞으로 두 시간대 예보</h3>
       <ul id="forecast" aria-label="시간별 기온, 강수확률, 풍속"></ul>
       <p id="forecastStatus" role="status">현재 위치 날씨를 조회하면 예보도 나타나요.</p>
     </section>
     <section id="runPage" aria-labelledby="session" hidden>
       <h2 id="session">러닝 측정</h2>
+      <p id="selectedShape" hidden></p>
+      <a id="selectedCourseLink" href="#recommend" hidden>코스 지도 다시 보기</a>
       <label for="goal">목표 거리 (km, 선택)</label>
       <input id="goal" type="number" min="0.1" max="1000" step="0.1" inputmode="decimal" placeholder="예: 5">
       <label for="paceGoal">목표 페이스 (분:초/km, 선택)</label>
@@ -98,6 +117,27 @@
       </div>
       <p id="status" role="status">휴대폰에서 위치를 허용하고 화면을 켜 둔 채 달려보세요.</p>
       <p id="weather" hidden></p>
+    </section>
+    <section id="recommendPage" aria-labelledby="recommend-title" hidden>
+      <h2 id="recommend-title">다음 러닝 추천</h2>
+      <p id="routine"></p>
+      <button id="useRoutine">추천 거리로 준비하기</button>
+      <h3>그림 러닝 챌린지</h3>
+      <label for="shapeChoice">모양</label>
+      <select id="shapeChoice">
+        <option value="dog">강아지</option>
+        <option value="heart">하트</option>
+        <option value="star">별</option>
+      </select>
+      <canvas class="shape-preview" id="shapePreview" width="280" height="200" role="img" aria-label="그림 러닝 모양 미리보기"></canvas>
+      <label for="courseDistance">희망 코스 거리 (km)</label>
+      <input id="courseDistance" type="number" min="0.5" max="30" step="0.1" inputmode="decimal" required>
+      <p>코스를 찾을 때 현재 위치 주변의 경유점이 보행 경로 서비스에 전송돼요.</p>
+      <button id="findCourse">내 주변 코스 찾기</button>
+      <div id="courseMap" class="route-map" aria-label="추천 보행 경로 지도" hidden></div>
+      <p id="courseStatus" role="status"></p>
+      <button id="useShape" disabled>이 코스로 준비하기</button>
+      <p id="recommendStatus" role="status"></p>
     </section>
     <section id="historyPage" aria-labelledby="history-title" hidden>
       <h2 id="history-title">지난 러닝</h2>

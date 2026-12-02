@@ -57,6 +57,26 @@ def insert_user(db, name, password, role, status):
                (name, salt, password_hash(password, salt), role, status))
 
 
+def create_admin_from_environment():
+    name = os.environ.get('RUNNING_ADMIN_ID', '').strip().lower()
+    password = os.environ.get('RUNNING_ADMIN_PASSWORD', '')
+    if not name and not password:
+        return
+    with closing(connect()) as db, db:
+        db.execute('BEGIN IMMEDIATE')
+        if db.execute("SELECT 1 FROM users WHERE role='admin'").fetchone():
+            return
+        if not re.fullmatch(r'[a-z0-9_]{3,24}', name):
+            raise SystemExit('RUNNING_ADMIN_ID must be 3–24 letters, digits, or underscores.')
+        if not 4 <= len(password) <= 10:
+            raise SystemExit('RUNNING_ADMIN_PASSWORD must be 4–10 characters.')
+        try:
+            insert_user(db, name, password, 'admin', 'approved')
+        except sqlite3.IntegrityError:
+            raise SystemExit('RUNNING_ADMIN_ID is already used by another account.') from None
+    print('Initial administrator account created.', flush=True)
+
+
 class RequestError(Exception):
     def __init__(self, status, message):
         self.status = status
@@ -267,6 +287,7 @@ if __name__ == '__main__':
             except sqlite3.IntegrityError:
                 parser.error('관리자 계정 또는 같은 ID가 이미 존재합니다.')
     else:
+        create_admin_from_environment()
         host = os.environ.get('RUNNING_BIND') or ('0.0.0.0' if os.environ.get('RENDER') == 'true' else '127.0.0.1')
         with ThreadingHTTPServer((host, args.port), Handler) as httpd:
             origin = PUBLIC_ORIGIN or f'http://127.0.0.1:{args.port}'

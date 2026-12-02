@@ -44,6 +44,9 @@ def initialize():
                 owner TEXT NOT NULL REFERENCES users(name) ON DELETE CASCADE,
                 id TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(owner,id)
             );
+            CREATE TABLE IF NOT EXISTS admin_password_reset (
+                version TEXT PRIMARY KEY
+            );
         """)
 
 
@@ -60,21 +63,35 @@ def insert_user(db, name, password, role, status):
 def create_admin_from_environment():
     name = os.environ.get('RUNNING_ADMIN_ID', '').strip().lower()
     password = os.environ.get('RUNNING_ADMIN_PASSWORD', '')
-    if not name and not password:
+    version = os.environ.get('RUNNING_ADMIN_RESET_VERSION', '').strip()
+    if not name and not password and not version:
         return
     with closing(connect()) as db, db:
         db.execute('BEGIN IMMEDIATE')
-        if db.execute("SELECT 1 FROM users WHERE role='admin'").fetchone():
+        admin = db.execute("SELECT name FROM users WHERE role='admin'").fetchone()
+        if admin and (not version or db.execute(
+            'SELECT 1 FROM admin_password_reset WHERE version=?', (version,)
+        ).fetchone()):
             return
         if not re.fullmatch(r'[a-z0-9_]{3,24}', name):
             raise SystemExit('RUNNING_ADMIN_ID must be 3–24 letters, digits, or underscores.')
         if not 4 <= len(password) <= 10:
             raise SystemExit('RUNNING_ADMIN_PASSWORD must be 4–10 characters.')
-        try:
-            insert_user(db, name, password, 'admin', 'approved')
-        except sqlite3.IntegrityError:
-            raise SystemExit('RUNNING_ADMIN_ID is already used by another account.') from None
-    print('Initial administrator account created.', flush=True)
+        if admin:
+            if admin['name'] != name:
+                raise SystemExit('RUNNING_ADMIN_ID must match the existing administrator.')
+            salt = token_hex(16)
+            db.execute("UPDATE users SET salt=?, password_hash=? WHERE name=? AND role='admin'",
+                       (salt, password_hash(password, salt), name))
+            db.execute('DELETE FROM sessions WHERE name=?', (name,))
+        else:
+            try:
+                insert_user(db, name, password, 'admin', 'approved')
+            except sqlite3.IntegrityError:
+                raise SystemExit('RUNNING_ADMIN_ID is already used by another account.') from None
+        if version:
+            db.execute('INSERT INTO admin_password_reset VALUES (?)', (version,))
+    print('Administrator password reset.' if admin else 'Initial administrator account created.', flush=True)
 
 
 class RequestError(Exception):
